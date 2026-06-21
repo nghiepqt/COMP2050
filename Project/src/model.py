@@ -7,7 +7,7 @@ class BaselineMLP(nn.Module):
     This class is designed modularly to easily allow extension and customization (variations)
     by overriding the network structure or activation function.
     """
-    def __init__(self, input_dim, hidden_dims=[64, 32], output_dim=1, activation_fn=nn.ReLU):
+    def __init__(self, input_dim, hidden_dims=[64, 32], output_dim=10, activation_fn=nn.ReLU):
         """
         Initialize the MLP model.
         
@@ -18,7 +18,7 @@ class BaselineMLP(nn.Module):
         hidden_dims : list of int
             List of sizes for the hidden layers (e.g., [64, 32]).
         output_dim : int
-            Number of output nodes (defaults to 1 for binary classification).
+            Number of output nodes (defaults to 10 for multi-class classification).
         activation_fn : nn.Module
             Activation function for the hidden layers (defaults to nn.ReLU).
         """
@@ -48,11 +48,8 @@ class BaselineMLP(nn.Module):
             layers.append(self.activation_fn())
             prev_dim = h_dim
             
-        # Add the output layer
+        # Add the output layer (returning logits)
         layers.append(nn.Linear(prev_dim, self.output_dim))
-        
-        # Add Sigmoid activation for binary classification
-        layers.append(nn.Sigmoid())
         
         # Package all layers into a Sequential block
         return nn.Sequential(*layers)
@@ -74,27 +71,23 @@ class BaselineMLP(nn.Module):
         return self.network(x)
 
 
-# --- SUGGESTED VARIATION FRAMEWORK ---
-# You can inherit from BaselineMLP and override the _build_network() method
-# to create your own variation later. Example:
-#
-# class VariationMLP(BaselineMLP):
-#     def __init__(self, input_dim, dropout_rate=0.3, **kwargs):
-#         self.dropout_rate = dropout_rate
-#         super(VariationMLP, self).__init__(input_dim, **kwargs)
-#
-#     def _build_network(self):
-#         layers = []
-#         prev_dim = self.input_dim
-#         for h_dim in self.hidden_dims:
-#             layers.append(nn.Linear(prev_dim, h_dim))
-#             layers.append(nn.BatchNorm1d(h_dim)) # Inject BatchNorm
-#             layers.append(self.activation_fn())
-#             layers.append(nn.Dropout(self.dropout_rate)) # Inject Dropout
-#             prev_dim = h_dim
-#         layers.append(nn.Linear(prev_dim, self.output_dim))
-#         layers.append(nn.Sigmoid())
-#         return nn.Sequential(*layers)
+class VariationMLP(BaselineMLP):
+    def __init__(self, input_dim, dropout_rate=0.3, **kwargs):
+        self.dropout_rate = dropout_rate
+        super(VariationMLP, self).__init__(input_dim, **kwargs)
+
+    def _build_network(self):
+        layers = []
+        prev_dim = self.input_dim
+        for h_dim in self.hidden_dims:
+            layers.append(nn.Linear(prev_dim, h_dim))
+            layers.append(nn.BatchNorm1d(h_dim)) # Inject BatchNorm
+            layers.append(self.activation_fn())
+            layers.append(nn.Dropout(self.dropout_rate)) # Inject Dropout
+            prev_dim = h_dim
+        layers.append(nn.Linear(prev_dim, self.output_dim))
+        layers.append(nn.Sigmoid())
+        return nn.Sequential(*layers)
 
 if __name__ == "__main__":
     # Quick test of the model structure

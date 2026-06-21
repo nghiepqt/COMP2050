@@ -94,6 +94,84 @@ class CICUNSWPreprocessor:
             
         return df_processed
         
+    def preprocess_new_data(self, raw_df):
+        """
+        Preprocesses a new raw DataFrame to match the format of the training data.
+        """
+        df_processed = raw_df.copy()
+        
+        # Clean infinite values and NaNs
+        df_processed = df_processed.replace([np.inf, -np.inf], np.nan)
+        
+        # Handle missing values (NaN)
+        for col in df_processed.columns:
+            if col in self.numerical_cols:
+                col_mean = self.scaler.mean_[self.numerical_cols.index(col)] if col in self.numerical_cols else 0.0
+                df_processed[col] = df_processed[col].fillna(col_mean)
+            elif col in self.categorical_cols:
+                df_processed[col] = df_processed[col].fillna("missing")
+        
+        # 1. Apply Categorical Label Encoders
+        for col in self.categorical_cols:
+            if col in self.categorical_encoders:
+                le = self.categorical_encoders[col]
+                # If a new unseen category appears, assign a default label or map it
+                df_processed[col] = df_processed[col].astype(str).map(
+                    lambda s: le.transform([s])[0] if s in le.classes_ else -1
+                )
+        
+        # 2. Apply StandardScaler (ONLY transform, DO NOT fit)
+        if len(self.numerical_cols) > 0:
+            df_processed[self.numerical_cols] = self.scaler.transform(df_processed[self.numerical_cols])
+            
+        # Reorder columns to match the training data feature ordering
+        feature_order = self.numerical_cols + self.categorical_cols
+        X = df_processed[feature_order].values
+        
+        return torch.tensor(X, dtype=torch.float32)
+        
+    def transform_new_data(self, df_data):
+        """
+        Preprocesses new, unseen data using the ALREADY fitted scaler and label encoders.
+        Do NOT fit them again!
+        """
+        df_processed = df_data.copy()
+        
+        # 1. Clean NaNs and infs similarly to load_and_clean
+        df_processed = df_processed.replace([np.inf, -np.inf], np.nan)
+        for col in df_processed.columns:
+            if df_processed[col].isnull().any():
+                if col in self.numerical_cols:
+                    col_mean = df_processed[col].mean()
+                    if pd.isnull(col_mean):
+                        df_processed[col] = df_processed[col].fillna(0)
+                    else:
+                        df_processed[col] = df_processed[col].fillna(col_mean)
+                elif col in self.categorical_cols:
+                    most_frequent = df_processed[col].mode()
+                    if not most_frequent.empty:
+                        df_processed[col] = df_processed[col].fillna(most_frequent[0])
+                    else:
+                        df_processed[col] = df_processed[col].fillna("missing")
+        
+        # 2. Apply the already-fitted label encoders
+        for col in self.categorical_cols:
+            if col in df_processed.columns:
+                le = self.categorical_encoders[col]
+                # Map unseen categories to the first class in the encoder to prevent ValueError.
+                default_class = le.classes_[0]
+                df_processed[col] = df_processed[col].astype(str).apply(
+                    lambda x: le.transform([x])[0] if x in le.classes_ else le.transform([default_class])[0]
+                )
+                
+        # 3. Apply the already-fitted scaler
+        if len(self.numerical_cols) > 0:
+            df_processed[self.numerical_cols] = self.scaler.transform(df_processed[self.numerical_cols])
+            
+        # Convert to PyTorch Tensor
+        return torch.tensor(df_processed.values, dtype=torch.float32)
+        
+        
     def prepare_data(self):
         """
         Executes the entire pipeline and returns PyTorch Tensors
@@ -103,18 +181,19 @@ class CICUNSWPreprocessor:
         # Process features
         df_features = self.process_features(df_data)
         
-        # Binarize labels
-        # 0 (Benign) -> 0 (Normal)
-        # 1-9 (Other attack types) -> 1 (Attack)
+        # Keep multi-class labels (0-9)
         labels = df_label['Label'].values
-        binary_labels = np.where(labels == 0, 0, 1)
         
         # Convert to numpy arrays
         X = df_features.values
-        y = binary_labels
+        y = labels
         
         print(f"[*] Total samples: {len(X)}")
-        print(f"[*] Binary class distribution: Normal (0) = {np.sum(y == 0)}, Attack (1) = {np.sum(y == 1)}")
+        # Count distribution of the 10 classes
+        unique, counts = np.unique(y, return_counts=True)
+        print("[*] Class distribution:")
+        for u, c in zip(unique, counts):
+            print(f"    - Class {u}: {c} samples")
         
         # 1. Split the Test set first
         X_temp, X_test, y_temp, y_test = train_test_split(
@@ -125,9 +204,6 @@ class CICUNSWPreprocessor:
         )
         
         # 2. Split the Train and Validation sets from the remaining temporary set
-        # Calculate the corresponding val ratio on the temp set to get the exact overall val_size.
-        # For example: test_size = 0.2, val_size = 0.1 -> temp set is 0.8 of the total.
-        # Val ratio on temp = 0.1 / 0.8 = 0.125.
         if self.val_size > 0:
             val_ratio_on_temp = self.val_size / (1.0 - self.test_size)
             X_train, X_val, y_train, y_val = train_test_split(
@@ -142,13 +218,13 @@ class CICUNSWPreprocessor:
         
         # Convert to PyTorch Tensors
         X_train_tensor = torch.tensor(X_train, dtype=torch.float32)
-        y_train_tensor = torch.tensor(y_train, dtype=torch.float32).unsqueeze(1) # shape (N, 1)
+        y_train_tensor = torch.tensor(y_train, dtype=torch.long) # shape (N,) for CrossEntropyLoss
         
         X_val_tensor = torch.tensor(X_val, dtype=torch.float32)
-        y_val_tensor = torch.tensor(y_val, dtype=torch.float32).unsqueeze(1) if self.val_size > 0 else torch.empty((0, 1))
+        y_val_tensor = torch.tensor(y_val, dtype=torch.long) if self.val_size > 0 else torch.empty((0,), dtype=torch.long)
         
         X_test_tensor = torch.tensor(X_test, dtype=torch.float32)
-        y_test_tensor = torch.tensor(y_test, dtype=torch.float32).unsqueeze(1)   # shape (N, 1)
+        y_test_tensor = torch.tensor(y_test, dtype=torch.long)   # shape (N,)
         
         print(f"[+] Data split sizes (Train/Val/Test):")
         print(f"    - X_train: {X_train_tensor.shape}, y_train: {y_train_tensor.shape}")

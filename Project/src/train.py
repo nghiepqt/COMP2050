@@ -7,6 +7,7 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import TensorDataset, DataLoader
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score
+import joblib
 
 # Import user-defined modules in src
 from preprocessing import CICUNSWPreprocessor
@@ -53,6 +54,8 @@ def train_single_run(X_train, y_train, X_val, y_val, X_test, y_test, input_dim, 
     --------
     metrics : dict
         Dictionary containing Accuracy, Precision, Recall, and F1-score on the Test set
+    model : nn.Module
+        The trained PyTorch model object
     """
     # 1. Set seed for this run
     set_seed(seed)
@@ -67,10 +70,10 @@ def train_single_run(X_train, y_train, X_val, y_val, X_test, y_test, input_dim, 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
     
     # 4. Initialize model
-    model = BaselineMLP(input_dim=input_dim, hidden_dims=[64, 32]).to(device)
+    model = BaselineMLP(input_dim=input_dim, hidden_dims=[64, 32], output_dim=10).to(device)
     
     # 5. Define Loss Function and Optimizer
-    criterion = nn.BCELoss()
+    criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=lr)
     
     # 6. Training Loop
@@ -82,6 +85,7 @@ def train_single_run(X_train, y_train, X_val, y_val, X_test, y_test, input_dim, 
             
             optimizer.zero_grad()
             outputs = model(batch_X)
+            # targets for CrossEntropyLoss must be 1D class indices (shape: batch_size)
             loss = criterion(outputs, batch_y)
             loss.backward()
             optimizer.step()
@@ -106,23 +110,24 @@ def train_single_run(X_train, y_train, X_val, y_val, X_test, y_test, input_dim, 
     with torch.no_grad():
         X_test_dev = X_test.to(device)
         test_outputs = model(X_test_dev)
-        preds_prob = test_outputs.cpu().numpy()
-        preds_binary = (preds_prob >= 0.5).astype(int)
+        # Get class prediction with highest logit/probability
+        preds = test_outputs.argmax(dim=1).cpu().numpy()
         targets = y_test.numpy()
         
     # 8. Compute performance metrics
-    acc = accuracy_score(targets, preds_binary)
-    prec = precision_score(targets, preds_binary, zero_division=0)
-    rec = recall_score(targets, preds_binary, zero_division=0)
-    f1 = f1_score(targets, preds_binary, zero_division=0)
+    acc = accuracy_score(targets, preds)
+    # Using 'macro' average for multi-class classification to treat all classes equally
+    prec = precision_score(targets, preds, average='macro', zero_division=0)
+    rec = recall_score(targets, preds, average='macro', zero_division=0)
+    f1 = f1_score(targets, preds, average='macro', zero_division=0)
     
     print(f"[+] Run results (Seed {seed}) on Test set:")
-    print(f"    - Accuracy:  {acc:.5f}")
-    print(f"    - Precision: {prec:.5f}")
-    print(f"    - Recall:    {rec:.5f}")
-    print(f"    - F1-Score:  {f1:.5f}")
+    print(f"    - Accuracy (Micro):  {acc:.5f}")
+    print(f"    - Precision (Macro): {prec:.5f}")
+    print(f"    - Recall (Macro):    {rec:.5f}")
+    print(f"    - F1-Score (Macro):  {f1:.5f}")
     
-    return {"accuracy": acc, "precision": prec, "recall": rec, "f1": f1}
+    return {"accuracy": acc, "precision": prec, "recall": rec, "f1": f1}, model
 
 def main():
     # File paths
@@ -140,10 +145,11 @@ def main():
     seeds = [42, 100, 2026, 999, 123]
     num_runs = len(seeds)
     results = []
+    last_model = None
     
     # 3. Run experiments N times
     for i, seed in enumerate(seeds):
-        run_metrics = train_single_run(
+        run_metrics, trained_model = train_single_run(
             X_train, y_train, X_val, y_val, X_test, y_test, 
             input_dim=input_dim, 
             seed=seed, 
@@ -152,7 +158,8 @@ def main():
             lr=0.001
         )
         results.append(run_metrics)
-        
+        last_model = trained_model
+            
     # 4. Extract metrics and calculate statistics (Mean & Std/Variance)
     accs = [r["accuracy"] for r in results]
     precs = [r["precision"] for r in results]
@@ -187,6 +194,22 @@ def main():
     results_dir = os.path.join(base_dir, "results")
     os.makedirs(results_dir, exist_ok=True)
     
+    # Save the last trained model weights
+    model_path = os.path.join(results_dir, "model.pth")
+    torch.save(last_model.state_dict(), model_path)
+    print(f"[+] Saved trained model weights to: {model_path}")
+    
+    # Save the scaler and encoders from the preprocessor
+    preprocessor_assets = {
+        "scaler": preprocessor.scaler,
+        "categorical_encoders": preprocessor.categorical_encoders,
+        "categorical_cols": preprocessor.categorical_cols,
+        "numerical_cols": preprocessor.numerical_cols
+    }
+    assets_path = os.path.join(results_dir, "preprocessor_assets.joblib")
+    joblib.dump(preprocessor_assets, assets_path)
+    print(f"[+] Saved preprocessor assets (scaler/encoders) to: {assets_path}")
+
     # Create dataframe for detailed results of each run
     df_runs = pd.DataFrame(results)
     df_runs.index.name = "Run"
