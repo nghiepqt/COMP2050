@@ -13,7 +13,7 @@ class CICUNSWPreprocessor:
       2. Cleaning NaN and Infinite values
       3. Detecting and encoding Categorical columns
       4. Scaling Numerical columns
-      5. Binarizing labels (0: Normal/Benign, 1: Attack)
+      5. Keeping multi-class labels (0-9)
       6. Splitting into Train/Val/Test sets
       7. Converting to PyTorch Tensors
     """
@@ -106,6 +106,7 @@ class CICUNSWPreprocessor:
         # Handle missing values (NaN)
         for col in df_processed.columns:
             if col in self.numerical_cols:
+                # pyrefly: ignore [unsupported-operation]
                 col_mean = self.scaler.mean_[self.numerical_cols.index(col)] if col in self.numerical_cols else 0.0
                 df_processed[col] = df_processed[col].fillna(col_mean)
             elif col in self.categorical_cols:

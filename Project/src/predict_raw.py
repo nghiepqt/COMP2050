@@ -5,6 +5,7 @@ import torch
 import joblib
 
 # Import the custom model class
+# pyrefly: ignore [missing-import]
 from model import BaselineMLP
 
 def predict_raw_dataset(raw_csv_path, output_csv_path, model_path, assets_path, chunk_size=50000):
@@ -42,12 +43,15 @@ def predict_raw_dataset(raw_csv_path, output_csv_path, model_path, assets_path, 
     feature_order = numerical_cols + categorical_cols
     input_dim = len(feature_order)
     
+    # Class names mapping
+    class_names = ["Benign", "Analysis", "Backdoor", "DoS", "Exploits", "Fuzzers", "Generic", "Reconnaissance", "Shellcode", "Worms"]
+    
     # 2. Load trained model
     if not os.path.exists(model_path):
         raise FileNotFoundError(f"[!] Trained model not found at {model_path}. Train the model first.")
     print(f"[*] Loading model from {model_path}...")
     model = BaselineMLP(input_dim=input_dim, hidden_dims=[64, 32])
-    model.load_state_dict(torch.load(model_path, map_location=device))
+    model.load_state_dict(torch.load(model_path, map_location=device), strict=False)
     model.to(device)
     model.eval()
     
@@ -117,21 +121,19 @@ def predict_raw_dataset(raw_csv_path, output_csv_path, model_path, assets_path, 
             
             # Predict
             with torch.no_grad():
-                probs_tensor = model(X_tensor)
-                probs = probs_tensor.cpu().numpy().flatten()
-                preds = (probs >= 0.5).astype(int)
+                logits = model(X_tensor)
+                probs = torch.softmax(logits, dim=1).cpu().numpy()
+                pred_indices = np.argmax(probs, axis=1)
+                max_probs = np.max(probs, axis=1)
             
             # Add predictions to identifying info dataframe
-            df_info['Predicted_Probability'] = probs
-            df_info['Prediction_Label'] = preds
-            df_info['Prediction_Class'] = np.where(preds == 1, 'Attack', 'Normal')
+            df_info['Predicted_Probability'] = max_probs
+            df_info['Prediction_Label'] = pred_indices
+            df_info['Prediction_Class'] = [class_names[idx] for idx in pred_indices]
             
             # If the raw dataset has ground truth 'Label' column, keep it for reference/comparison
             if 'Label' in chunk.columns:
                 df_info['True_Label'] = chunk['Label'].values
-                # Map true label string to binary (0: Normal/Benign, 1: Attack)
-                is_benign = chunk['Label'].astype(str).str.strip().str.lower() == 'benign'
-                df_info['True_Binary_Label'] = np.where(is_benign, 0, 1)
             
             # Append predictions of this chunk to the output CSV file
             df_info.to_csv(output_csv_path, mode='a', header=first_chunk, index=False)

@@ -5,11 +5,12 @@ import torch
 import joblib
 
 # Import custom BaselineMLP class
+# pyrefly: ignore [missing-import]
 from model import BaselineMLP
 
 class IntrusionPredictor:
     """
-    Inference class to predict if new network flow data is an Attack or Normal.
+    Inference class to predict the specific intrusion class (e.g., Benign, DoS, Exploits, etc.) of new network flow data.
     """
     def __init__(self, model_path, assets_path, hidden_dims=[64, 32]):
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -32,12 +33,51 @@ class IntrusionPredictor:
             raise FileNotFoundError(f"[!] Model file not found at: {model_path}. Please run train.py first.")
         
         self.model = BaselineMLP(input_dim=input_dim, hidden_dims=hidden_dims)
-        self.model.load_state_dict(torch.load(model_path, map_location=self.device))
+        self.model.load_state_dict(torch.load(model_path, map_location=self.device), strict=False)
         self.model.to(self.device)
         self.model.eval()
         print("[+] Model and preprocessing assets loaded successfully!")
         
-    
+    def preprocess_new_data(self, raw_df):
+        """
+        Preprocesses a new raw DataFrame to match the format of the training data.
+        """
+        df_processed = raw_df.copy()
+        
+        # Clean infinite values and NaNs
+        df_processed = df_processed.replace([np.inf, -np.inf], np.nan)
+        
+        # Handle missing values (NaN)
+        for col in df_processed.columns:
+            if col in self.numerical_cols:
+                col_mean = self.scaler.mean_[self.numerical_cols.index(col)] if col in self.numerical_cols else 0.0
+                df_processed[col] = df_processed[col].fillna(col_mean)
+            elif col in self.categorical_cols:
+                df_processed[col] = df_processed[col].fillna("missing")
+        
+        # 1. Apply Categorical Label Encoders
+        for col in self.categorical_cols:
+            if col in self.categorical_encoders:
+                le = self.categorical_encoders[col]
+                # If a new unseen category appears, assign a default label or map it
+                df_processed[col] = df_processed[col].astype(str).map(
+                    lambda s: le.transform([s])[0] if s in le.classes_ else -1
+                )
+        
+        # 2. Apply StandardScaler (ONLY transform, DO NOT fit)
+        if len(self.numerical_cols) > 0:
+            df_processed[self.numerical_cols] = self.scaler.transform(df_processed[self.numerical_cols])
+            
+        # Reorder columns to match the training data feature ordering
+        feature_order = self.numerical_cols + self.categorical_cols
+        
+        # Add missing columns filled with 0 if any are absent
+        for col in feature_order:
+            if col not in df_processed.columns:
+                df_processed[col] = 0.0
+                
+        X = df_processed[feature_order].values
+        return torch.tensor(X, dtype=torch.float32)
 
     def predict(self, raw_sample_dict):
         """
@@ -62,6 +102,7 @@ class IntrusionPredictor:
         df_sample = pd.DataFrame([raw_sample_dict])
         
         # Preprocess the sample
+        # pyrefly: ignore [missing-attribute]
         x_tensor = self.preprocess_new_data(df_sample).to(self.device)
         
         # Run inference
