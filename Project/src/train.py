@@ -5,13 +5,13 @@ import pandas as pd
 import torch
 import torch.optim as optim
 from torch.utils.data import TensorDataset, DataLoader
-from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, balanced_accuracy_score, confusion_matrix
 import joblib
 
 # Import user-defined modules in src
 from preprocessing import CICUNSWPreprocessor
 from model import BaselineMLP, VariantMLP
 from plot import plot_macro_f1_boxplot, plot_per_class_f1_bar, plot_confusion_matrices
+from metrics_calc import compute_metrics
 
 # Define class names mapping from Readme.txt
 CLASS_NAMES = ["Benign", "Analysis", "Backdoor", "DoS", "Exploits", "Fuzzers", "Generic", "Reconnaissance", "Shellcode", "Worms"]
@@ -19,6 +19,7 @@ CLASS_NAMES = ["Benign", "Analysis", "Backdoor", "DoS", "Exploits", "Fuzzers", "
 def set_seed(seed):
     """
     Sets random seeds to ensure reproducibility and control experimental runs.
+    This is implemented by myself
     """
     random.seed(seed)
     np.random.seed(seed)
@@ -32,6 +33,7 @@ def set_seed(seed):
 def train_single_run(model_type, X_train, y_train, X_val, y_val, X_test, y_test, input_dim, seed, class_counts, epochs=10, batch_size=1024, lr=0.001):
     """
     Performs training and evaluation of a single model type in a single experiment run.
+    This is implemented by myself. AI formats the output log
     
     Returns:
     --------
@@ -94,38 +96,30 @@ def train_single_run(model_type, X_train, y_train, X_val, y_val, X_test, y_test,
         preds = test_outputs.argmax(dim=1).cpu().numpy()
         targets = y_test.numpy()
         
-    # Calculate performance metrics
-    acc = accuracy_score(targets, preds)
-    bal_acc = balanced_accuracy_score(targets, preds)
-    prec = precision_score(targets, preds, average='macro', zero_division=0)
-    rec = recall_score(targets, preds, average='macro', zero_division=0)
-    f1 = f1_score(targets, preds, average='macro', zero_division=0)
-    
-    # Calculate per-class F1-score
-    per_class_f1 = f1_score(targets, preds, average=None, zero_division=0)
-    
-    # Compute confusion matrix
-    cm = confusion_matrix(targets, preds, labels=list(range(10)))
+    # Calculate performance metrics using helper
+    metrics = compute_metrics(targets, preds)
     
     # Print summary of the run
-    print(f"    [+] Run Results: Acc: {acc:.4f} | Bal Acc: {bal_acc:.4f} | Macro F1: {f1:.4f}")
+    print(f"    [+] Run Results: Acc: {metrics['accuracy']:.4f} | Bal Acc: {metrics['balanced_accuracy']:.4f} | Macro F1: {metrics['f1']:.4f}")
     
     run_metrics = {
-        "accuracy": acc,
-        "balanced_accuracy": bal_acc,
-        "precision": prec,
-        "recall": rec,
-        "f1": f1,
-        "per_class_f1": per_class_f1
+        "accuracy": metrics["accuracy"],
+        "balanced_accuracy": metrics["balanced_accuracy"],
+        "precision": metrics["precision"],
+        "recall": metrics["recall"],
+        "f1": metrics["f1"],
+        "per_class_f1": metrics["per_class_f1"]
     }
     
-    return run_metrics, cm, model
+    return run_metrics, metrics["confusion_matrix"], model
 
 # Visualization functions are imported from plot.py
 
 def analyze_and_format_stats(baseline_results, variant_results):
+
     """
     Computes statistical Mean, Std, and Variance across runs, formats them, and returns a comparison DataFrame.
+    This is implemented by AI
     """
     metrics = ["accuracy", "balanced_accuracy", "precision", "recall", "f1"]
     
@@ -153,12 +147,14 @@ def analyze_and_format_stats(baseline_results, variant_results):
     return df_comparison
 
 def main():
+    # This is implemented by AI
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     data_file = os.path.join(base_dir, "dataset", "Data.csv")
     label_file = os.path.join(base_dir, "dataset", "Label.csv")
     results_dir = os.path.join(base_dir, "results")
     os.makedirs(results_dir, exist_ok=True)
     
+    # This is implemented by myself
     # 1. Preprocess data (Split into Train, Validation, and Test sets)
     preprocessor = CICUNSWPreprocessor(data_file, label_file, test_size=0.2, val_size=0.1)
     X_train, y_train, X_val, y_val, X_test, y_test = preprocessor.prepare_data()
@@ -230,6 +226,7 @@ def main():
     torch.save(last_baseline_model.state_dict(), os.path.join(results_dir, "model_baseline.pth"))
     torch.save(last_variant_model.state_dict(), os.path.join(results_dir, "model.pth")) # Saving variant as default model.pth
     
+    # This is implemented by AI
     preprocessor_assets = {
         "scaler": preprocessor.scaler,
         "categorical_encoders": preprocessor.categorical_encoders,

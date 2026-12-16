@@ -1,6 +1,11 @@
 import torch
 import torch.nn as nn
 
+"""
+This module is fully implemented by myself. AI supports in documenting functions and comments 
+to improve readability of the code.
+"""
+
 class BaselineMLP(nn.Module):
     """
     Baseline Multi-Layer Perceptron (MLP) architecture for multi-class malware classification.
@@ -37,17 +42,12 @@ class BaselineMLP(nn.Module):
     def compute_loss(self, outputs, targets):
         """
         Computes the loss for the model. 
-        Encapsulating this method allows subclasses (variations) to implement 
-        custom loss functions (like Weighted Cross-Entropy or Focal Loss) 
-        without changing the training loop script.
         """
         return self.criterion(outputs, targets)
         
     def _build_network(self):
         """
-        Dynamically builds the hidden layers and the output layer.
-        This method is isolated to allow child classes (variations) to easily override 
-        and inject custom mechanisms (like Dropout, BatchNorm, Skip Connections).
+        Builds the hidden layers and the output layer.
         """
         layers = []
         
@@ -87,8 +87,8 @@ class BaselineMLP(nn.Module):
 class VariantMLP(BaselineMLP):
     """
     Variant Multi-Layer Perceptron (MLP) architecture integrating:
-      1. Custom Logit-Adjusted Softmax (from scratch) to correct class imbalance bias.
-      2. Custom Class-Weighted Cross Entropy Loss (from scratch) for balanced learning.
+      1. Custom Logit-Adjusted Softmax to correct class imbalance bias.
+      2. Custom Class-Weighted Cross Entropy Loss for balanced learning.
     """
     def __init__(self, input_dim, class_counts, tau=1.0, hidden_dims=[64, 32], output_dim=10, activation_fn=nn.ReLU):
         """
@@ -130,7 +130,7 @@ class VariantMLP(BaselineMLP):
           \tilde{x}_i = x_i + \tau * \log(\pi_i)
         """
         # 1. Obtain raw logits from the base feedforward network: x_i
-        raw_logits = self.network(x)
+        raw_logits = super().forward(x)
         
         # 2. Compute log of prior probabilities: \log(\pi_i)
         # We add a tiny epsilon (1e-12) to avoid log(0)
@@ -166,12 +166,10 @@ class VariantMLP(BaselineMLP):
         log_probs = outputs - log_sum_exp                      # Shape: (Batch_Size, Num_Classes)
         
         # Step 3: Extract Log-probabilities of ground-truth target classes
-        # Use torch.gather to select the log-probability corresponding to the true target index
         targets_unsqueezed = targets.view(-1, 1)               # Shape: (Batch_Size, 1)
         gathered_log_probs = torch.gather(log_probs, dim=1, index=targets_unsqueezed).squeeze(1) # Shape: (Batch_Size,)
         
         # Step 4: Apply balanced class weights w_{y_b} to target classes
-        # Get weight vector corresponding to each sample's target label in the batch
         sample_weights = self.weights_tensor[targets]          # Shape: (Batch_Size,)
         
         # Step 5: Compute weighted average loss

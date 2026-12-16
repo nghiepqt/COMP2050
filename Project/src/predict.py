@@ -13,6 +13,7 @@ class IntrusionPredictor:
     Inference class to predict the specific intrusion class (e.g., Benign, DoS, Exploits, etc.) of new network flow data.
     """
     def __init__(self, model_path, assets_path, hidden_dims=[64, 32]):
+        # This constructor is implemented by myself with AI support in formatting output
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         print(f"[*] Loading assets. Using device: {self.device}")
         
@@ -41,6 +42,7 @@ class IntrusionPredictor:
     def preprocess_new_data(self, raw_df):
         """
         Preprocesses a new raw DataFrame to match the format of the training data.
+        This is implemented by myself with AI support in formatting output
         """
         df_processed = raw_df.copy()
         
@@ -82,6 +84,7 @@ class IntrusionPredictor:
     def predict(self, raw_sample_dict):
         """
         Predicts intrusion class for a single raw sample dict.
+        This is implemented by myself with AI support in formatting output
         
         Parameters:
         -----------
@@ -116,6 +119,8 @@ class IntrusionPredictor:
         return prediction, probability
 
 if __name__ == "__main__":
+    # Thisr is implemented by AI
+
     # Test script with a raw sample from dataset if exists
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     model_file = os.path.join(base_dir, "results", "model.pth")

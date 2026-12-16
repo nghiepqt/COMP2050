@@ -4,6 +4,7 @@ def split_large_csv(input_csv_path, output_dir, num_parts=15):
     """
     Splits a large CSV file into a specified number of smaller equal-sized files.
     Uses Python file streaming to avoid memory overhead.
+    This is implemented by AI
     """
     if not os.path.exists(input_csv_path):
         raise FileNotFoundError(f"[!] Input CSV file not found at: {input_csv_path}")

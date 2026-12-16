@@ -2,6 +2,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 
+# This module is AI generated
+
 def plot_macro_f1_boxplot(baseline_f1s, variant_f1s, output_path, title='Macro F1-Score Stability Comparison (N = 5 Runs)', ylim=(0.25, 0.45)):
     """
     Plots a boxplot comparing the Macro F1-Score distributions of Baseline vs Variant.

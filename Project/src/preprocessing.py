@@ -18,6 +18,7 @@ class CICUNSWPreprocessor:
       7. Converting to PyTorch Tensors
     """
     def __init__(self, data_path, label_path, test_size=0.2, val_size=0.1, random_state=42):
+        # This constructor is implemented by myself with AI support in formatting output
         self.data_path = data_path
         self.label_path = label_path
         self.test_size = test_size
@@ -33,6 +34,7 @@ class CICUNSWPreprocessor:
     def load_and_clean(self):
         """
         Loads raw data and cleans invalid values (NaN, inf)
+        This is implemented by AI
         """
         print(f"[*] Loading data from {self.data_path}...")
         df_data = pd.read_csv(self.data_path)
@@ -72,6 +74,8 @@ class CICUNSWPreprocessor:
         """
         Detects feature types, applies Label Encoding to Categorical columns,
         and normalizes Numerical columns using StandardScaler.
+
+        This is implemented by myself with AI support in formatting output
         """
         df_processed = df_data.copy()
         
@@ -97,6 +101,7 @@ class CICUNSWPreprocessor:
     def preprocess_new_data(self, raw_df):
         """
         Preprocesses a new raw DataFrame to match the format of the training data.
+        This is implemented by myself with AI support in formatting output
         """
         df_processed = raw_df.copy()
         
@@ -121,7 +126,7 @@ class CICUNSWPreprocessor:
                     lambda s: le.transform([s])[0] if s in le.classes_ else -1
                 )
         
-        # 2. Apply StandardScaler (ONLY transform, DO NOT fit)
+        # 2. Apply StandardScaler
         if len(self.numerical_cols) > 0:
             df_processed[self.numerical_cols] = self.scaler.transform(df_processed[self.numerical_cols])
             
@@ -134,7 +139,7 @@ class CICUNSWPreprocessor:
     def transform_new_data(self, df_data):
         """
         Preprocesses new, unseen data using the ALREADY fitted scaler and label encoders.
-        Do NOT fit them again!
+        This is implemented by myself with AI support in formatting output
         """
         df_processed = df_data.copy()
         
@@ -176,6 +181,7 @@ class CICUNSWPreprocessor:
     def prepare_data(self):
         """
         Executes the entire pipeline and returns PyTorch Tensors
+        This is implemented by myself with AI support in formatting output
         """
         df_data, df_label = self.load_and_clean()
         

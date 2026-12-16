@@ -3,11 +3,11 @@ import numpy as np
 import pandas as pd
 import torch
 import joblib
-from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, balanced_accuracy_score, confusion_matrix
 
 # Import model architecture and plotting functions
 from model import BaselineMLP, VariantMLP
 from plot import plot_macro_f1_boxplot, plot_per_class_f1_bar, plot_confusion_matrices
+from metrics_calc import calculate_stat_summary, f1_per_class, compute_metrics
 
 # Define class names mapping from Readme.txt
 CLASS_NAMES = ["Benign", "Analysis", "Backdoor", "DoS", "Exploits", "Fuzzers", "Generic", "Reconnaissance", "Shellcode", "Worms"]
@@ -16,6 +16,7 @@ def load_and_preprocess_split(split_csv_path, assets, chunk_size=50000):
     """
     Loads a raw split file in chunks, preprocesses it, and returns
     X_tensor (torch.Tensor) and y_tensor (torch.Tensor).
+    This code is AI generated
     """
     scaler = assets["scaler"]
     categorical_encoders = assets["categorical_encoders"]
@@ -83,6 +84,7 @@ def load_and_preprocess_split(split_csv_path, assets, chunk_size=50000):
 
 
 def main():
+    # This main part is coded by myself. The output is formatted by AI
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     split_dir = os.path.join(base_dir, "dataset", "split")
     results_dir = os.path.join(base_dir, "results")
@@ -152,26 +154,20 @@ def main():
                 
             targets = y_test.numpy()
             
-            acc = accuracy_score(targets, preds)
-            bal_acc = balanced_accuracy_score(targets, preds)
-            prec = precision_score(targets, preds, labels=list(range(10)), average='macro', zero_division=0)
-            rec = recall_score(targets, preds, labels=list(range(10)), average='macro', zero_division=0)
-            f1 = f1_score(targets, preds, labels=list(range(10)), average='macro', zero_division=0)
-            per_class_f1 = f1_score(targets, preds, labels=list(range(10)), average=None, zero_division=0)
-            cm = confusion_matrix(targets, preds, labels=list(range(10)))
+            metrics = compute_metrics(targets, preds)
             
             baseline_eval_results.append({
                 "seed": seed,
                 "split": filename,
-                "accuracy": acc,
-                "balanced_accuracy": bal_acc,
-                "precision": prec,
-                "recall": rec,
-                "f1": f1,
-                "per_class_f1": per_class_f1
+                "accuracy": metrics["accuracy"],
+                "balanced_accuracy": metrics["balanced_accuracy"],
+                "precision": metrics["precision"],
+                "recall": metrics["recall"],
+                "f1": metrics["f1"],
+                "per_class_f1": metrics["per_class_f1"]
             })
-            baseline_cm_sum += cm
-            print(f"    - Baseline [Seed {seed:03d}]: Acc={acc:.4f} | Bal Acc={bal_acc:.4f} | Macro F1={f1:.4f}")
+            baseline_cm_sum += metrics["confusion_matrix"]
+            print(f"    - Baseline [Seed {seed:03d}]: Acc={metrics['accuracy']:.4f} | Bal Acc={metrics['balanced_accuracy']:.4f} | Macro F1={metrics['f1']:.4f}")
             
         # 3b. Evaluate 5 Variant models on this split
         class_counts = [250832, 270, 317, 3126, 21666, 20729, 3242, 11714, 1472, 172]
@@ -191,26 +187,20 @@ def main():
                 
             targets = y_test.numpy()
             
-            acc = accuracy_score(targets, preds)
-            bal_acc = balanced_accuracy_score(targets, preds)
-            prec = precision_score(targets, preds, labels=list(range(10)), average='macro', zero_division=0)
-            rec = recall_score(targets, preds, labels=list(range(10)), average='macro', zero_division=0)
-            f1 = f1_score(targets, preds, labels=list(range(10)), average='macro', zero_division=0)
-            per_class_f1 = f1_score(targets, preds, labels=list(range(10)), average=None, zero_division=0)
-            cm = confusion_matrix(targets, preds, labels=list(range(10)))
+            metrics = compute_metrics(targets, preds)
             
             variant_eval_results.append({
                 "seed": seed,
                 "split": filename,
-                "accuracy": acc,
-                "balanced_accuracy": bal_acc,
-                "precision": prec,
-                "recall": rec,
-                "f1": f1,
-                "per_class_f1": per_class_f1
+                "accuracy": metrics["accuracy"],
+                "balanced_accuracy": metrics["balanced_accuracy"],
+                "precision": metrics["precision"],
+                "recall": metrics["recall"],
+                "f1": metrics["f1"],
+                "per_class_f1": metrics["per_class_f1"]
             })
-            variant_cm_sum += cm
-            print(f"    - Variant  [Seed {seed:03d}]: Acc={acc:.4f} | Bal Acc={bal_acc:.4f} | Macro F1={f1:.4f}")
+            variant_cm_sum += metrics["confusion_matrix"]
+            print(f"    - Variant  [Seed {seed:03d}]: Acc={metrics['accuracy']:.4f} | Bal Acc={metrics['balanced_accuracy']:.4f} | Macro F1={metrics['f1']:.4f}")
             
     if len(baseline_eval_results) == 0 or len(variant_eval_results) == 0:
         print("[!] No evaluation data collected. Check if model checkpoints are trained.")
@@ -249,10 +239,37 @@ def main():
     df_comparison.to_csv(csv_stats_path, index=False)
     print(f"[+] Saved test set comparison statistics to: {csv_stats_path}")
     
-    # 5. Extract Per-Class F1-score Statistics for plotting
+    # 5. Calculate and print clean statistical summaries using the new metrics_calc module
+    results_dict = {
+        "baseline": baseline_eval_results,
+        "variant": variant_eval_results
+    }
+    df_stat_summary = calculate_stat_summary(results_dict)
+    
+    # Extract Per-Class F1-score Statistics for plotting and class summaries
     baseline_per_class = np.array([r["per_class_f1"] for r in baseline_eval_results])
     variant_per_class = np.array([r["per_class_f1"] for r in variant_eval_results])
     
+    df_class_f1_summary = f1_per_class(baseline_per_class, variant_per_class)
+    
+    # Print the two custom DataFrames
+    print("\n" + "="*25 + " METRICS STATISTICAL SUMMARY (4 DECIMALS) " + "="*25)
+    print(df_stat_summary.to_string(index=False))
+    print("=" * 90)
+    
+    print("\n" + "="*25 + " PER-CLASS F1-SCORE SUMMARY (4 DECIMALS) " + "="*25)
+    print(df_class_f1_summary.to_string(index=False))
+    print("=" * 90)
+    
+    # Export these formatted DataFrames to CSV
+    summary_csv_path = os.path.join(results_dir, "metrics_statistical_summary.csv")
+    per_class_csv_path = os.path.join(results_dir, "per_class_f1_summary.csv")
+    df_stat_summary.to_csv(summary_csv_path, index=False)
+    df_class_f1_summary.to_csv(per_class_csv_path, index=False)
+    print(f"[+] Saved metrics statistical summary CSV to: {summary_csv_path}")
+    print(f"[+] Saved per-class F1-score summary CSV to: {per_class_csv_path}")
+    
+    # Extract Per-Class means/stds for plotting
     base_class_mean = np.mean(baseline_per_class, axis=0)
     base_class_std = np.std(baseline_per_class, axis=0)
     

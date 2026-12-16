@@ -12,6 +12,8 @@ def predict_raw_dataset(raw_csv_path, output_csv_path, model_path, assets_path, 
     """
     Reads a large raw CSV dataset in chunks, preprocesses it, makes predictions using the trained model,
     and writes the predictions to a new output CSV file.
+
+    This code is implemented by myself, with AI support in formatting output (print)
     
     Parameters:
     -----------
@@ -69,8 +71,6 @@ def predict_raw_dataset(raw_csv_path, output_csv_path, model_path, assets_path, 
     # 3. Process the file in chunks (prevents Out-Of-Memory errors)
     first_chunk = True
     
-    # We count total lines to show a progress bar (optional, might take time on huge files,
-    # so we'll just show the chunk iteration progress instead)
     try:
         # Read the file in chunks
         reader = pd.read_csv(raw_csv_path, chunksize=chunk_size)
@@ -149,7 +149,7 @@ def predict_raw_dataset(raw_csv_path, output_csv_path, model_path, assets_path, 
 if __name__ == "__main__":
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     
-    # Path to the large 1.9 GB raw flow file
+    # Path to the raw flow file
     raw_file = os.path.join(base_dir, "dataset", "CICFlowMeter_out.csv")
     
     # Destination path for prediction results
